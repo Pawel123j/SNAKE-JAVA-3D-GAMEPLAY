@@ -43,35 +43,45 @@ Classic mode ends at a wall. Wrap mode connects opposite edges. Obstacles mode
 adds fixed pylons. A regular food grows the snake and earns combo-scaled points;
 the golden bonus adds points without growth.
 
+## Screenshots
+
+Frames captured from the running game by `ScreenshotTest` (JavaFX 3D through
+the Prism ES2 pipeline on Mesa llvmpipe under Xvfb, 1280×820):
+
+![Gameplay: the snake moving across the 3D arena](docs/screenshots/02-gameplay.png)
+
+| Start | Pause | Obstacles board | Game over |
+|---|---|---|---|
+| ![Start screen](docs/screenshots/01-menu.png) | ![Paused](docs/screenshots/03-pauza.png) | ![Obstacles board](docs/screenshots/04-tryb-planszy.png) | ![Game over](docs/screenshots/05-koniec-gry.png) |
+
 ## Data and screenshots
 
 By default, settings, high score, and leaderboard are stored in `~/.snake3d/`.
 Set `-Dsnake.dataDir=/path/to/data` to use a separate directory.
 
-The screenshot test uses the real JavaFX scene and refuses to save a gameplay
-image when 3D support is missing:
+The screenshot test drives the real JavaFX scene with key presses, checks the
+game state before each shot (start, running, paused, obstacles board, game over)
+and refuses to save an image when `SCENE3D` is missing or the 3D world is a
+uniform background. To regenerate the images on Linux without a GPU:
 
 ```bash
-mvn -B test -Dtest=ScreenshotTest -Dsnake.screenshots=true \
-  -Dsnake.screenshots.dir=docs/screenshots -DfailIfNoTests=false
+LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1600x1000x24 +extension GLX" \
+  mvn -B test -Dtest=ScreenshotTest -Dsnake.screenshots=true \
+  -Dsnake.screenshots.dir=docs/screenshots -DfailIfNoTests=false \
+  -Dprism.order=es2 -DargLine=-Dprism.forceGPU=true
 ```
 
-There are no screenshots in this checkout yet. The current environment lacks
-the Maven artifacts needed to build JavaFX and reports no Maven Central network
-route, so the renderer and sound have not been run for this revision. See
-[docs/screenshots/README.md](docs/screenshots/README.md) for renderer details.
+`-Dprism.order=es2` matters: the project default is the `sw` pipeline, which
+cannot draw 3D. The `screenshots` CI job runs the same command and uploads the
+images as an Actions artifact. See
+[docs/screenshots/README.md](docs/screenshots/README.md) for details.
 
 ## Current validation
 
-The JDK 21 compiler and JVM compiled and exercised the changed persistence
-classes against temporary files: malformed settings fell back and retained a
-diagnostic copy; injected pre-commit failure preserved the previous file and
-removed its temporary file; high score and leaderboard data survived reload.
-The new regression test bodies were also run in a temporary local harness.
-
-`mvn verify` could not run because `maven-resources-plugin:3.3.1` is not cached
-and the environment cannot reach Maven Central. This is not a full Maven test or
-build result. JavaFX 3D rendering, audio, Windows, and macOS remain unverified.
+On 2026-12-07 (Linux, JDK 21, Maven 3.9) `mvn -B verify` passed (53 tests, 3
+skipped on-demand UI tests) and `ScreenshotTest` passed with the command above,
+producing the images in `docs/screenshots/`. Rendering was software OpenGL
+(Mesa llvmpipe); audio, Windows, macOS and hardware GPUs remain unverified.
 
 ## Project layout
 

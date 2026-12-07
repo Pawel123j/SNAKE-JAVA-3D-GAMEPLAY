@@ -54,6 +54,44 @@ jobs:
       - name: Headless smoke test
         run: xvfb-run -a mvn -B test -Dtest=SmokeTest -Dsnake.smoke.headless=true -DfailIfNoTests=false
 
+  screenshots:
+    name: Zrzuty z prawdziwego renderu 3D
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Install xvfb and Mesa
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0
+
+      - name: Capture gameplay screenshots
+        # Prism ES2 na programowym OpenGL (llvmpipe). Domyślny potok `sw`
+        # nie rysuje 3D, a test odmawia zapisania pustej sceny.
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          mkdir -p target/screenshots
+          xvfb-run -a -s "-screen 0 1600x1000x24 +extension GLX" \
+            mvn -B test -Dtest=ScreenshotTest -Dsnake.screenshots=true \
+            -Dsnake.screenshots.dir=target/screenshots -DfailIfNoTests=false \
+            -Dprism.order=es2 -DargLine=-Dprism.forceGPU=true
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gameplay-screenshots
+          path: target/screenshots/*.png
+          if-no-files-found: error
+
   jar:
     name: Samodzielny JAR
     runs-on: ubuntu-latest
