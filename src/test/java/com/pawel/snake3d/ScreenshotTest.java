@@ -24,6 +24,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -51,6 +53,11 @@ class ScreenshotTest {
     void captureGameplay() throws Exception {
         Path outDir = Path.of(System.getProperty("snake.screenshots.dir", "docs/screenshots"));
         Files.createDirectories(outDir);
+
+        // Zrzuty nie mogą zależeć od zapisanych ustawień ani wyników gracza.
+        if (System.getProperty("snake.dataDir") == null) {
+            System.setProperty("snake.dataDir", Files.createTempDirectory("snake3d-shots").toString());
+        }
 
         AtomicReference<Throwable> error = new AtomicReference<>();
         AtomicReference<Scene> sceneRef = new AtomicReference<>();
@@ -81,33 +88,50 @@ class ScreenshotTest {
         }
         Scene scene = sceneRef.get();
 
+        Snake3DApp app = appRef.get();
+
         // 1. Ekran startowy — gra czeka na naciśnięcie klawisza.
         settle(800);
+        assertState(app, GameState.READY);
         shoot(scene, outDir, "01-menu");
 
-        // 2. Rozgrywka. Zrzut robimy krótko po starcie: plansza jest niewielka,
-        //    a wąż porusza się sam, więc czekanie kilku sekund kończy się
-        //    ekranem "GAME OVER" zamiast gry.
+        // 2. Rozgrywka. Zrzut robimy krótko po starcie: wąż porusza się sam,
+        //    więc czekanie kilku sekund kończy się ekranem "GAME OVER".
+        //    Pusty panel komunikatu nie może wtedy zasłaniać areny.
         press(scene, KeyCode.SPACE);
-        settle(700);
+        settle(900);
+        assertState(app, GameState.RUNNING);
+        assertFalse(onFx(() -> ((Node) field(app, "centerBox")).isVisible()),
+                "centre message card must be hidden while the snake is moving");
         shoot(scene, outDir, "02-gameplay");
 
         // 3. Pauza — widać planszę wraz z komunikatem nałożonym na grę.
         press(scene, KeyCode.P);
         settle(400);
+        assertState(app, GameState.PAUSED);
         shoot(scene, outDir, "03-pauza");
         press(scene, KeyCode.P);
 
-        // 4. Inny tryb planszy (klawisz B przełącza tryby po kolei).
-        press(scene, KeyCode.SPACE);
-        settle(300);
+        // 4. Inny tryb planszy (klawisz B przełącza tryby po kolei i wraca do startu).
+        //    Dwa naciśnięcia: KLASYCZNY -> ZAWIJANIE -> PRZESZKODY, bo pylony widać na zrzucie.
+        press(scene, KeyCode.B);
         press(scene, KeyCode.B);
         settle(700);
+        assertEquals(GameMode.OBSTACLES, onFx(() -> game(app).mode()));
         shoot(scene, outDir, "04-tryb-planszy");
 
-        // 5. Koniec gry: wąż idzie prosto, aż w coś uderzy.
+        // 5. Koniec gry. Wracamy do trybu klasycznego i czekamy na rzeczywisty
+        //    GAME OVER, zamiast zakładać, że nastąpi po stałym czasie (wcześniej
+        //    test zostawał w trybie ZAWIJANIE, gdzie wąż nigdy nie uderza w ścianę).
+        press(scene, KeyCode.B);
+        assertEquals(GameMode.CLASSIC, onFx(() -> game(app).mode()));
         press(scene, KeyCode.SPACE);
-        settle(6000);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (onFx(() -> game(app).state()) != GameState.GAME_OVER && System.nanoTime() < deadline) {
+            settle(100);
+        }
+        assertState(app, GameState.GAME_OVER);
+        settle(600);
         shoot(scene, outDir, "05-koniec-gry");
 
         Platform.exit();
@@ -173,6 +197,31 @@ class ScreenshotTest {
         } catch (Exception e) {
             throw new IllegalStateException("Nie udało się zapisać zrzutu " + name, e);
         }
+    }
+
+    private static void assertState(Snake3DApp app, GameState expected) {
+        assertEquals(expected, onFx(() -> game(app).state()), "unexpected game state for screenshot");
+    }
+
+    private static SnakeGame game(Snake3DApp app) {
+        return (SnakeGame) field(app, "game");
+    }
+
+    private static Object field(Object target, String name) {
+        try {
+            java.lang.reflect.Field f = target.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(target);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Odczytuje wartość na wątku JavaFX, bo stan gry zmienia się tylko tam. */
+    private static <T> T onFx(java.util.function.Supplier<T> supplier) {
+        AtomicReference<T> value = new AtomicReference<>();
+        runAndWait(() -> value.set(supplier.get()));
+        return value.get();
     }
 
     /** Wykonuje zadanie na wątku JavaFX i czeka na jego zakończenie. */

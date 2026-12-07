@@ -16,6 +16,7 @@ import javafx.scene.*;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
@@ -41,6 +42,9 @@ public class Snake3DApp extends Application {
 
     private static final int GRID_SIZE = 18;
     private static final double TILE = 42;
+    static final double CAMERA_FOV = 46;
+    /** Camera tilt; steep enough that the near corner of the arena stays in view. */
+    static final double CAMERA_PITCH = -38;
     private static final double FLOOR_THICKNESS = 20;
     private static final double SEGMENT_SIZE = 30;
     private static final double WALL_HEIGHT = 36;
@@ -76,9 +80,9 @@ public class Snake3DApp extends Application {
     private final Map<String, PhongMaterial> materialCache = new HashMap<>();
 
     private final PerspectiveCamera camera = new PerspectiveCamera(true);
-    private final Rotate cameraRotateX = new Rotate(-33, Rotate.X_AXIS);
+    private final Rotate cameraRotateX = new Rotate(CAMERA_PITCH, Rotate.X_AXIS);
     private final Rotate cameraRotateY = new Rotate(-44, Rotate.Y_AXIS);
-    private final Translate cameraPosition = new Translate(0, -290, -1020);
+    private final Translate cameraPosition = new Translate(0, 0, -1180);
 
     private final Rotate worldRotateY = new Rotate(0, Rotate.Y_AXIS);
     private final Translate worldFloat = new Translate(0, 0, 0);
@@ -96,6 +100,8 @@ public class Snake3DApp extends Application {
     private final Label centerTitle = new Label("SNAKE 3D");
     private final Label centerSubtitle = new Label("SPACE — start  •  WASD / strzałki — ruch  •  P — pauza");
     private final Label centerScores = new Label();
+    /** Card behind the centre message; hidden while playing so it does not cover the arena. */
+    private final VBox centerBox = new VBox(14);
 
     private Sphere foodOrb;
     private Sphere foodHalo;
@@ -124,6 +130,10 @@ public class Snake3DApp extends Application {
 
         camera.setNearClip(0.1);
         camera.setFarClip(10000);
+        // The camera used to be offset 290 units up in its own frame, so it aimed
+        // past the arena and, with the default 30° view, the near half of the board
+        // (where the snake starts) was off-screen. Now it aims at the arena centre.
+        camera.setFieldOfView(CAMERA_FOV);
         camera.getTransforms().addAll(cameraRotateY, cameraRotateX, cameraPosition);
 
         SubScene subScene = new SubScene(world, 1280, 820, true, SceneAntialiasing.BALANCED);
@@ -316,6 +326,7 @@ public class Snake3DApp extends Application {
                 "-fx-padding: 10 16 10 16;");
 
         StackPane topRight = new StackPane(controls);
+        topRight.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         StackPane.setAlignment(topRight, Pos.TOP_RIGHT);
         StackPane.setMargin(topRight, new Insets(28));
 
@@ -326,7 +337,8 @@ public class Snake3DApp extends Application {
         centerScores.setFont(Font.font("Segoe UI", FontWeight.SEMI_BOLD, 14));
         centerScores.setTextFill(Color.web("#ffd451"));
 
-        VBox centerBox = new VBox(14, centerTitle, centerSubtitle, centerScores);
+        centerBox.getChildren().setAll(centerTitle, centerSubtitle, centerScores);
+        centerBox.setMaxHeight(Region.USE_PREF_SIZE);
         centerBox.setAlignment(Pos.CENTER);
         centerBox.setMaxWidth(700);
         centerBox.setPadding(new Insets(26, 34, 26, 34));
@@ -356,7 +368,9 @@ public class Snake3DApp extends Application {
 
         VBox box = new VBox(6, nameLabel, valueLabel);
         box.setPadding(new Insets(13, 16, 13, 16));
-        box.setPrefWidth(122);
+        // Values such as the board-mode name used to be cut to "KLA...".
+        valueLabel.setMinWidth(Region.USE_PREF_SIZE);
+        box.setMinWidth(122);
         box.setStyle(
                 "-fx-background-color: rgba(14, 22, 37, 0.72);" +
                 "-fx-border-color: rgba(115, 190, 255, 0.20);" +
@@ -507,9 +521,9 @@ public class Snake3DApp extends Application {
                 worldFloat.setY(Math.sin(t * 1.2) * 5.5);
 
                 cameraRotateY.setAngle(-44 + Math.sin(t * 0.30) * 4.0);
-                cameraRotateX.setAngle(-33 + Math.cos(t * 0.50) * 1.6);
-                cameraPosition.setY(-290 + Math.sin(t * 0.9) * 10);
-                cameraPosition.setZ(-1020 + Math.cos(t * 0.55) * 18);
+                cameraRotateX.setAngle(CAMERA_PITCH + Math.cos(t * 0.50) * 1.6);
+                cameraPosition.setY(Math.sin(t * 0.9) * 10);
+                cameraPosition.setZ(-1180 + Math.cos(t * 0.55) * 18);
 
                 double alpha = game.state() == GameState.RUNNING
                         ? clamp((now - stepTimeNanos) / stepDurationNanos, 0, 1)
@@ -773,6 +787,7 @@ public class Snake3DApp extends Application {
             case WON -> showCenter("WYGRANA!",
                     "Wypełniłeś arenę! Wynik: " + game.score() + "  •  SPACE / R — restart", true);
             case RUNNING -> {
+                centerBox.setVisible(false);
                 centerTitle.setVisible(false);
                 centerSubtitle.setVisible(false);
                 centerScores.setVisible(false);
@@ -783,6 +798,7 @@ public class Snake3DApp extends Application {
     private void showCenter(String title, String subtitle, boolean withScores) {
         centerTitle.setText(title);
         centerSubtitle.setText(subtitle);
+        centerBox.setVisible(true);
         centerTitle.setVisible(true);
         centerSubtitle.setVisible(true);
 
