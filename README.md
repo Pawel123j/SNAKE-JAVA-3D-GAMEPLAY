@@ -91,4 +91,4 @@ producing the images in `docs/screenshots/`. Rendering was software OpenGL
 - `src/test/java` — JUnit logic, settings, persistence, smoke, and screenshot tests.
 - `docs/ARCHITECTURE.md` — design and platform notes.
 
-MIT — see [LICENSE](LICENSE).
+All rights reserved. © 2026 Paweł Jankowicz. No use, copying, modification or distribution without written permission. See [LICENSE](LICENSE).
