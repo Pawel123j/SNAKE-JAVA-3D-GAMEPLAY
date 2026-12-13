@@ -42,7 +42,7 @@ public class Leaderboard {
             return;
         }
         try {
-            for (String line : Files.readAllLines(file)) {
+            for (String line : SaveInput.text(file).lines().toList()) {
                 String trimmed = line.trim();
                 if (!trimmed.isEmpty()) {
                     scores.add(Integer.parseInt(trimmed));
