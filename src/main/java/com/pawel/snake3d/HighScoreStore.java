@@ -35,7 +35,7 @@ public class HighScoreStore {
             if (!Files.exists(file)) {
                 return 0;
             }
-            String content = Files.readString(file).trim();
+            String content = SaveInput.text(file).trim();
             return Math.max(0, Integer.parseInt(content));
         } catch (IOException | NumberFormatException e) {
             return 0;

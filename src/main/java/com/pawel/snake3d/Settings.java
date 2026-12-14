@@ -1,11 +1,12 @@
 package com.pawel.snake3d;
 
-import java.io.IOException;
-import java.io.InputStream;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.util.Properties;
 
 /**
@@ -42,15 +43,21 @@ public class Settings {
         if (!Files.exists(file)) {
             return;
         }
-        try (InputStream in = Files.newInputStream(file)) {
-            properties.load(in);
+        byte[] data;
+        try {
+            data = SaveInput.read(file);
+        } catch (IOException unreadable) {
+            return;
+        }
+        try {
+            properties.load(new ByteArrayInputStream(data));
         } catch (IOException | IllegalArgumentException e) {
             properties.clear();
-            // Preserve malformed input for diagnosis before a later save replaces it.
+            // Back up only the bounded bytes we parsed, without reopening the input.
             if (e instanceof IllegalArgumentException) {
                 try {
                     Path backup = file.resolveSibling(file.getFileName() + ".corrupt-" + java.util.UUID.randomUUID());
-                    Files.copy(file, backup);
+                    Files.write(backup, data, StandardOpenOption.CREATE_NEW);
                 } catch (IOException ignored) { /* read-only data directories still start */ }
             }
         }
